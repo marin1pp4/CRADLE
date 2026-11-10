@@ -18,6 +18,25 @@ namespace CRADLE{
             bool negativeFound = false;
         };
 
+        struct GridScanIteration {
+            int iteration = 0;
+            int N_E = 0;
+            int N_u = 0;
+            int N_v = 0;
+
+            GridScanResult result;
+            double delta = std::numeric_limits<double>::quiet_NaN();
+        };
+
+        struct AdaptiveGridScanResult {
+            GridScanResult finalResult;
+            bool converged = false;
+            int iterations = 0;
+            double finalDelta = std::numeric_limits<double>::quiet_NaN();
+
+            std::vector<GridScanIteration> history;
+        };
+
         GridScanResult GridScanMinimum(
             double E_min,
             double E_max,
@@ -27,6 +46,21 @@ namespace CRADLE{
             const std::function<
             customcoefficients::CorrelationCoefficients(double)
             >& evaluateCoefficients
+        );
+
+        // ============================================================
+        // Adaptive grid-scan minimum
+        // ============================================================
+        AdaptiveGridScanResult AdaptiveGridScanMinimum(
+            double E_min,
+            double E_max,
+            int initial_N_E,
+            int initial_N_u,
+            int initial_N_v,
+            double tolerance,
+            int maxIterations,
+            int consecutivePasses,
+            const std::function<customcoefficients::CorrelationCoefficients(double)>& evaluateCoefficients
         );
 
         // Validate the angular distribution using the same
@@ -52,7 +86,11 @@ namespace CRADLE{
             const customcoefficients::CustomCoefficientExpressions& expressions,
             int N_E,
             int N_u,
-            int N_v
+            int N_v,
+            bool autoConvergence = false,
+            double tolerance = 1e-5,
+            int maxIterations = 8,
+            int consecutivePasses = 2
         );
     }
 }

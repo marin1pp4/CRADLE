@@ -96,6 +96,136 @@ GridScanResult GridScanMinimum(
     return result;
 }
 
+// ============================================================
+// Adaptive grid-scan minimum
+// ============================================================
+
+AdaptiveGridScanResult AdaptiveGridScanMinimum(
+    double E_min,
+    double E_max,
+    int initial_N_E,
+    int initial_N_u,
+    int initial_N_v,
+    double tolerance,
+    int maxIterations,
+    int consecutivePasses,
+    const std::function<customcoefficients::CorrelationCoefficients(double)>& evaluateCoefficients)
+{
+
+    if (!std::isfinite(tolerance) || tolerance <= 0.0) {
+        throw std::invalid_argument(
+            "AdaptiveGridScan: tolerance must be positive and finite."
+        );
+    }
+
+    if (initial_N_E < 2 || initial_N_u < 2 || initial_N_v < 2) {
+        throw std::invalid_argument(
+            "AdaptiveGridScan: initial grid sizes must be >= 2."
+        );
+    }
+
+    if (maxIterations < 2 ||
+        consecutivePasses < 1) {
+
+        throw std::invalid_argument(
+            "AdaptiveGridScan: invalid convergence settings."
+        );
+        }
+
+        AdaptiveGridScanResult adaptiveResult;
+
+        int N_E = initial_N_E;
+        int N_u = initial_N_u;
+        int N_v = initial_N_v;
+
+        double previousMinimum = std::numeric_limits<double>::quiet_NaN();
+
+        int successfulPasses = 0;
+
+        // Safety limit on the total number of grid points.
+        constexpr long long maxGridPoints = 100000000LL;
+
+        for (int iteration = 1; iteration <= maxIterations; ++iteration) {
+
+            const long long gridPoints =
+            static_cast<long long>(N_E) * N_u * N_v;
+
+            if (gridPoints > maxGridPoints) {
+                throw std::runtime_error(
+                    "AdaptiveGridScan: maximum grid size exceeded."
+                );
+            }
+
+            // Evaluate the minimum on the current grid.
+            const GridScanResult currentResult = GridScanMinimum(E_min, E_max, N_E, N_u, N_v, evaluateCoefficients);
+
+            // Store iteration information.
+            GridScanIteration step;
+
+            step.iteration = iteration;
+            step.N_E = N_E;
+            step.N_u = N_u;
+            step.N_v = N_v;
+            step.result = currentResult;
+
+            if (iteration > 1) {
+
+                step.delta = std::abs(
+                    currentResult.minimumValue - previousMinimum
+                );
+
+                if (step.delta < tolerance) {
+                    ++successfulPasses;
+                } else {
+                    successfulPasses = 0;
+                }
+            }
+
+            // Save the current iteration.
+            adaptiveResult.history.push_back(step);
+            adaptiveResult.finalResult = currentResult;
+            adaptiveResult.iterations = iteration;
+            adaptiveResult.finalDelta = step.delta;
+
+            if (currentResult.negativeFound) {
+                return adaptiveResult;
+            }
+
+            if (successfulPasses >= consecutivePasses) {
+                adaptiveResult.converged = true;
+                return adaptiveResult;
+            }
+
+            if (iteration < maxIterations) {
+
+                // Avoid integer overflow during refinement.
+                const int maxSafeN =
+                (std::numeric_limits<int>::max() - 1) / 2;
+
+                if (N_E > maxSafeN ||
+                    N_u > maxSafeN ||
+                    N_v > maxSafeN) {
+
+                    throw std::runtime_error(
+                        "AdaptiveGridScan: grid resolution overflow."
+                    );
+                    }
+
+                    // Nested-grid refinement:
+                    // N_new = 2*N_old - 1
+
+                    N_E = 2 * N_E - 1;
+                    N_u = 2 * N_u - 1;
+                    N_v = 2 * N_v - 1;
+            }
+
+            previousMinimum = currentResult.minimumValue;
+        }
+
+        // Maximum iterations reached without convergence.
+        return adaptiveResult;
+}
+
 GridScanResult ValidateCorrelationCoefficients(
     double E_min,
     double E_max,
@@ -121,17 +251,17 @@ void ValidateTransitionOnce(
     const customcoefficients::CustomCoefficientExpressions& expressions,
     int N_E,
     int N_u,
-    int N_v)
+    int N_v,
+    bool autoConvergence,
+    double tolerance,
+    int maxIterations,
+    int consecutivePasses)
 {
     static std::mutex validationMutex;
     static std::set<std::string> validatedConfigurations;
 
     // Protect the complete check-validation-register sequence.
     std::lock_guard<std::mutex> lock(validationMutex);
-
-    // ============================================================
-    // 1. Determine the energy interval
-    // ============================================================
 
     double Tmin = std::numeric_limits<double>::infinity();
     double Tmax = -std::numeric_limits<double>::infinity();
@@ -162,10 +292,6 @@ void ValidateTransitionOnce(
     const double E_min = Tmin + utilities::EMASSC2;
     const double E_max = Tmax + utilities::EMASSC2;
 
-    // ============================================================
-    // 2. Construct a configuration key
-    // ============================================================
-
     std::ostringstream keyStream;
     keyStream << std::setprecision(17);
 
@@ -177,21 +303,17 @@ void ValidateTransitionOnce(
               << "|" << parameters.polMag << "|" << parameters.alignment
               << "|" << static_cast<int>(parameters.calculationMode) << "|" << expressions.a
               << "|" << expressions.b << "|" << expressions.c << "|" << expressions.A
-              << "|" << expressions.B << "|" << expressions.D;
+              << "|" << expressions.B << "|" << expressions.D
+              << "|" << autoConvergence
+              << "|" << tolerance
+              << "|" << maxIterations
+              << "|" << consecutivePasses;
 
     const std::string validationKey = keyStream.str();
-
-    // ============================================================
-    // 3. Skip previously validated configurations
-    // ============================================================
 
     if (validatedConfigurations.count(validationKey) != 0) {
         return;
     }
-
-    // ============================================================
-    // 4. Run the positivity grid scan
-    // ============================================================
 
     std::ostringstream report;
 
@@ -205,35 +327,126 @@ void ValidateTransitionOnce(
     << "Transition      : " << transitionKey << "\n\n"
 
     << "Energy range    : ["
-    << E_min << ", " << E_max << "] keV\n\n"
+    << E_min << ", " << E_max << "] keV\n\n";
 
-    << "Grid resolution :\n"
+    report
+    << (autoConvergence
+    ? "Initial grid resolution :\n"
+    : "Grid resolution :\n")
     << "    Energy (NE) : " << N_E << '\n'
     << "    u      (NU) : " << N_u << '\n'
-    << "    v      (NV) : " << N_v << "\n\n"
+    << "    v      (NV) : " << N_v << "\n\n";
 
-    << "Grid points     : "
-    << static_cast<long long>(N_E) * N_u * N_v
-    << "\n\n";
+    if (autoConvergence) {
+        report
+        << "Convergence mode : Automatic\n"
+        << "Tolerance        : " << std::scientific
+        << tolerance << std::fixed << '\n'
+        << "Max iterations   : " << maxIterations << '\n'
+        << "Required passes  : " << consecutivePasses
+        << "\n\n";
 
-    // To measure the execution time
+    } else {
+        report
+        << "Grid points     : "
+        << static_cast<long long>(N_E) * N_u * N_v
+        << "\n\n";
+    }
+
+    // ============================================================
+    // Execute fixed or adaptive grid scan
+    // ============================================================
     const auto scanStart = std::chrono::steady_clock::now();
 
-    // Execute the grid scan.
-    const auto result = ValidateCorrelationCoefficients(E_min, E_max, N_E, N_u,N_v, ctx, parameters, expressions);
+    GridScanResult result;
+    AdaptiveGridScanResult adaptiveResult;
+
+    if (autoConvergence) {
+
+        // Evaluate coefficients using the same physics implementation
+        // employed by the event generator.
+        auto evaluateCoefficients = [&](double Ee) {
+            return customcoefficients::EvaluateCorrelationCoefficients(Ee, ctx, parameters, expressions);
+        };
+
+        adaptiveResult = AdaptiveGridScanMinimum(E_min, E_max, N_E, N_u, N_v, tolerance, maxIterations,
+            consecutivePasses, evaluateCoefficients);
+
+        result = adaptiveResult.finalResult;
+
+    } else {
+        // Preserve the original fixed-grid implementation.
+        result = ValidateCorrelationCoefficients(E_min, E_max, N_E, N_u, N_v, ctx, parameters, expressions);
+    }
 
     const auto scanEnd = std::chrono::steady_clock::now();
     const double scanTime = std::chrono::duration<double>(scanEnd - scanStart).count();
 
     // ============================================================
-    // 5. Print validation results
+    // Adaptive convergence history
     // ============================================================
 
-    const bool finiteMinimum = std::isfinite(result.minimumValue);
-    const bool validationPassed =
+    if (autoConvergence) {
+
+        report
+        << "--------------------------------------------------------\n"
+        << "ADAPTIVE GRID REFINEMENT\n"
+        << "--------------------------------------------------------\n\n";
+
+        report
+        << "Iteration | NE | NU | NV | W_min | Delta\n";
+
+        for (const auto& step : adaptiveResult.history) {
+
+            report
+            << step.iteration << " | "
+            << step.N_E << " | "
+            << step.N_u << " | "
+            << step.N_v << " | "
+            << step.result.minimumValue << " | ";
+
+            if (std::isfinite(step.delta)) {
+                report << std::scientific
+                << step.delta
+                << std::fixed;
+            } else {
+                report << "N/A";
+            }
+
+            report << '\n';
+        }
+
+        report
+        << "\nConvergence     : "
+        << (adaptiveResult.converged
+        ? "ACHIEVED"
+        : "NOT ACHIEVED")
+        << "\n\n";
+
+        report
+        << "Final resolution:\n"
+        << "    Energy (NE) : " << adaptiveResult.history.back().N_E << '\n'
+        << "    u      (NU) : " << adaptiveResult.history.back().N_u << '\n'
+        << "    v      (NV) : " << adaptiveResult.history.back().N_v
+        << "\n\n";
+    }
+
+    // ============================================================
+    // 5. Print validation results
+    // ============================================================
+    const bool finiteMinimum =
+    std::isfinite(result.minimumValue);
+
+    const bool positivityPassed =
     finiteMinimum &&
     !result.negativeFound &&
     result.minimumValue >= 0.0;
+
+    const bool convergencePassed =
+    !autoConvergence || adaptiveResult.converged;
+
+    const bool validationPassed =
+    positivityPassed && convergencePassed;
 
     report
     << "--------------------------------------------------------\n"
@@ -248,12 +461,16 @@ void ValidateTransitionOnce(
     << "--------------------------------------------------------\n"
 
     << "Validation      : "
-    << (validationPassed ? "PASS" : "FAIL")
+    << (validationPassed
+    ? "PASS"
+    : (positivityPassed ? "INCOMPLETE" : "FAIL"))
     << '\n'
 
-    << (validationPassed
-    ? "No negative values found in the scanned grid.\n"
-    : "Negative or non-finite angular distribution detected.\n")
+    << (!positivityPassed
+    ? "Negative or non-finite angular distribution detected.\n"
+    : (!convergencePassed
+    ? "No negative values found, but convergence was not achieved.\n"
+    : "No negative values found in the scanned grid.\n"))
 
     << "Grid scan time  : "
     << scanTime << " s\n"
@@ -261,6 +478,18 @@ void ValidateTransitionOnce(
     << "========================================================\n";
 
     std::cout << report.str();
+
+    if (!positivityPassed) {
+        throw std::runtime_error(
+            "GridScan failed: negative angular distribution."
+        );
+    }
+
+    if (!convergencePassed) {
+        throw std::runtime_error(
+            "GridScan failed: adaptive convergence not achieved."
+        );
+    }
 
     // Reject invalid distributions.
     if (!finiteMinimum) {

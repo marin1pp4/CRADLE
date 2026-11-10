@@ -1224,7 +1224,11 @@ std::vector<Particle*> BetaMinusPolarised::Decay(Particle* initState, double Q, 
   if (dm.configOptions.betaDecay.GridScan) {
     const auto& options = dm.configOptions.betaDecay;
     polarisation::ValidateTransitionOnce(oss.str(), *dist, ctx, parameters, expressions,
-                                         options.GridScanNE, options.GridScanNU, options.GridScanNV);
+                                         options.GridScanNE, options.GridScanNU, options.GridScanNV,
+                                         options.GridScanAutoConvergence,
+                                         options.GridScanTolerance,
+                                         options.GridScanMaxIterations,
+                                         options.GridScanConsecutivePasses);
   }
 
   // ============================================================
@@ -1855,7 +1859,11 @@ std::vector<Particle*> BetaPlusPolarised::Decay(Particle* initState, double Q, d
   if (dm.configOptions.betaDecay.GridScan) {
     const auto& options = dm.configOptions.betaDecay;
     polarisation::ValidateTransitionOnce(oss.str(), *dist, ctx, parameters, expressions,
-                                         options.GridScanNE, options.GridScanNU, options.GridScanNV);
+                                         options.GridScanNE, options.GridScanNU, options.GridScanNV,
+                                         options.GridScanAutoConvergence,
+                                         options.GridScanTolerance,
+                                         options.GridScanMaxIterations,
+                                         options.GridScanConsecutivePasses);
   }
 
   // Calculate standard coefficients, apply custom expressions,

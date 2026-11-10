@@ -113,6 +113,52 @@ target_link_libraries(Cradle PUBLIC ${ROOT_LIBRARIES})
 			     
 target_link_libraries(CRADLE++ PRIVATE Cradle)	
 
+# ============================================================
+# Grid scan unit tests
+# ============================================================
+enable_testing()
+add_executable(
+    test_angular_minimum
+    src_tests/grid_scan_tests/test_angular_minimum.cc
+)
+target_link_libraries(
+    test_angular_minimum
+    PRIVATE Cradle
+)
+add_test(
+    NAME angular_minimum
+    COMMAND test_angular_minimum
+)
+add_executable(
+    test_correlation_coefficients
+    src_tests/grid_scan_tests/test_correlation_coefficients.cc
+)
+target_link_libraries(
+    test_correlation_coefficients
+    PRIVATE Cradle
+)
+add_test(
+    NAME correlation_coefficients
+    COMMAND test_correlation_coefficients
+)
+add_executable(
+    test_adaptive_gridscan
+    src_tests/grid_scan_tests/test_adaptive_gridscan.cc
+)
+target_link_libraries(
+    test_adaptive_gridscan
+    PRIVATE Cradle
+)
+add_test(
+    NAME adaptive_gridscan
+    COMMAND test_adaptive_gridscan
+)
+
+# Keep assertions enabled in tests, including Release builds.
+target_compile_options(test_angular_minimum PRIVATE -UNDEBUG)
+target_compile_options(test_correlation_coefficients PRIVATE -UNDEBUG)
+target_compile_options(test_adaptive_gridscan PRIVATE -UNDEBUG)
+
 # Test executable. TO DO: add config to toggle
 #add_library(BetaNuclearPolTest SHARED 
 #    src_tests/beta_nuclear_polarisation/lambda_cte_test.cc 

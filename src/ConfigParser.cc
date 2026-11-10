@@ -90,9 +90,21 @@ namespace CRADLE {
     comp->add_option("--Cs", betaDecay.OmegaValue, "Cs value");
     comp->add_option("--E, --electroncapture", betaDecay.ElectronCapture, "Electron Capture");
     comp->add_option("--GridScan", betaDecay.GridScan, "Enable angular distribution positivity validation (true/false)");
-    comp->add_option("--GridScanNE", betaDecay.GridScanNE, "Number of grid points in electron energy")->check(CLI::PositiveNumber);
-    comp->add_option("--GridScanNU", betaDecay.GridScanNU, "Number of grid points in u = P_hat dot p_e_hat")->check(CLI::PositiveNumber);
-    comp->add_option("--GridScanNV", betaDecay.GridScanNV, "Number of grid points in v = P_hat dot p_nu_hat")->check(CLI::PositiveNumber);
+    comp->add_option("--GridScanNE", betaDecay.GridScanNE, "Number of grid points in electron energy")
+    ->check(CLI::PositiveNumber);
+    comp->add_option("--GridScanNU", betaDecay.GridScanNU, "Number of grid points in u = P_hat dot p_e_hat")
+    ->check(CLI::PositiveNumber);
+    comp->add_option("--GridScanNV", betaDecay.GridScanNV, "Number of grid points in v = P_hat dot p_nu_hat")
+    ->check(CLI::PositiveNumber);
+
+    // ============================================================
+    // Adaptive grid-scan convergence options
+    // ============================================================
+
+    comp->add_option("--GridScanAutoConvergence", betaDecay.GridScanAutoConvergence, "Enable adaptive grid refinement (true/false)");
+    comp->add_option("--GridScanTolerance", betaDecay.GridScanTolerance, "Absolute convergence tolerance for successive grid minima")->check(CLI::PositiveNumber);
+    comp->add_option("--GridScanMaxIterations", betaDecay.GridScanMaxIterations, "Maximum number of adaptive grid iterations")->check(CLI::PositiveNumber);
+    comp->add_option("--GridScanConsecutivePasses", betaDecay.GridScanConsecutivePasses, "Required consecutive refinements satisfying the tolerance")->check(CLI::PositiveNumber);
   }
 
   void SetEnvironmentOptions (CLI::App& app, EnvOptions& envOptions) {

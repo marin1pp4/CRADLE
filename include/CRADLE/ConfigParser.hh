@@ -73,6 +73,10 @@ struct BetaDecay {
   int GridScanNE = 50;
   int GridScanNU = 100;
   int GridScanNV = 100;
+  bool GridScanAutoConvergence = false;
+  double GridScanTolerance = 1e-5;
+  int GridScanMaxIterations = 8;
+  int GridScanConsecutivePasses = 2;
 };
 
 struct EnvOptions {

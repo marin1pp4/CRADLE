@@ -30,6 +30,10 @@ PolarisationMag=1.0
 Alignment=1.0
 #Grid Scan
 GridScan=true
-GridScanNE=50
-GridScanNU=70
-GridScanNV=70
+GridScanAutoConvergence=true
+GridScanTolerance=1e-4
+GridScanMaxIterations=5
+GridScanConsecutivePasses=2
+GridScanNE=11
+GridScanNU=41
+GridScanNV=41
