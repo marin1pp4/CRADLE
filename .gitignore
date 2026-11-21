@@ -2,3 +2,6 @@ build*
 *DS_Store*
 results*
 *~
+*postprocess_results
+*figures*
+*__pycache__*

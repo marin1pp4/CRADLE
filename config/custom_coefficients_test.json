@@ -2,7 +2,7 @@
     "11C": {
         "a": "0",
         "b": "0",
-        "c": "mgt^2*bigLambda*((CT_re^2+CT_im^2)+(CTP_re^2+CTP_im^2)-(CA_re^2+CA_im^2)-(CAP_re^2+CAP_im^2)+2*betaType*coulombCorr*((CT_im*CA_re-CT_re*CA_im)+(CTP_im*CAP_re-CTP_re*CAP_im)))/xi",
+        "c": "0",
         "A": "0",
         "B": "0",
         "D": "0"
@@ -10,7 +10,15 @@
     "3H": {
         "a": "0",
         "b": "0",
-        "c": "mgt^2*bigLambda*((CT_re^2+CT_im^2)+(CTP_re^2+CTP_im^2)-(CA_re^2+CA_im^2)-(CAP_re^2+CAP_im^2)+2*betaType*coulombCorr*((CT_im*CA_re-CT_re*CA_im)+(CTP_im*CAP_re-CTP_re*CAP_im)))/xi",
+        "c": "0",
+        "A": "0",
+        "B": "0",
+        "D": "0"
+    },
+    "6He": {
+        "a": "-0.326287 * (1 + 0.005526 * (Ee / 510.9989461) + 0.001363 / (Ee / 510.9989461))",
+        "b": "0",
+        "c": "0",
         "A": "0",
         "B": "0",
         "D": "0"
