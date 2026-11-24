@@ -1,0 +1,148 @@
+--- a/src/CustomCoefficients.cc
++++ b/src/CustomCoefficients.cc
+@@ -4,6 +4,17 @@
+ #include <string>
+ #include <cmath>
+ 
++// Temporary performance instrumentation. Set to 0 after profiling.
++#define CRADLE_PROFILE_CUSTOM_COEFF 1
++
++#if CRADLE_PROFILE_CUSTOM_COEFF
++#include <atomic>
++#include <chrono>
++#include <cstdint>
++#include <iomanip>
++#include <iostream>
++#endif
++
+ #include <boost/property_tree/ptree.hpp>
+ #include <boost/property_tree/json_parser.hpp>
+ 
+@@ -15,6 +26,64 @@
+ namespace CRADLE {
+ namespace customcoefficients {
+ 
++#if CRADLE_PROFILE_CUSTOM_COEFF
++namespace {
++using ProfileClock = std::chrono::steady_clock;
++using ProfileTimePoint = ProfileClock::time_point;
++
++std::int64_t ElapsedNs(ProfileTimePoint start, ProfileTimePoint end) {
++    return std::chrono::duration_cast<std::chrono::nanoseconds>(end - start).count();
++}
++
++struct CustomExpressionProfiler {
++    std::atomic<std::uint64_t> calls{0};
++    std::atomic<std::int64_t> prepareNs{0};
++    std::atomic<std::int64_t> symbolsNs{0};
++    std::atomic<std::int64_t> setupNs{0};
++    std::atomic<std::int64_t> compileNs{0};
++    std::atomic<std::int64_t> evaluateNs{0};
++
++    ~CustomExpressionProfiler() {
++        const auto n = calls.load(std::memory_order_relaxed);
++        if (n == 0) return;
++
++        auto report = [n](const char* label, std::int64_t ns) {
++            const double totalSeconds = static_cast<double>(ns) * 1e-9;
++            const double meanMicroseconds = static_cast<double>(ns) / n * 1e-3;
++            std::cerr << std::left << std::setw(22) << label
++                      << "total=" << std::fixed << std::setprecision(6)
++                      << totalSeconds << " s"
++                      << ", mean=" << std::setprecision(3)
++                      << meanMicroseconds << " us/call\n";
++        };
++
++        const auto prepare = prepareNs.load(std::memory_order_relaxed);
++        const auto symbols = symbolsNs.load(std::memory_order_relaxed);
++        const auto setup = setupNs.load(std::memory_order_relaxed);
++        const auto compile = compileNs.load(std::memory_order_relaxed);
++        const auto evaluate = evaluateNs.load(std::memory_order_relaxed);
++
++        std::cerr << "\n[CUSTOM COEFFICIENT PROFILE]\n"
++                  << "ExprTk evaluations: " << n << "\n";
++        report("Prepare variables:", prepare);
++        report("Register symbols:", symbols);
++        report("Expression setup:", setup);
++        report("Compile expression:", compile);
++        report("Evaluate expression:", evaluate);
++        report("Sum of stages:", prepare + symbols + setup + compile + evaluate);
++        std::cerr << "[END CUSTOM COEFFICIENT PROFILE]\n";
++    }
++};
++
++CustomExpressionProfiler& GetProfiler() {
++    // Constructed on first use; destroyed after worker threads have joined
++    // during ordinary CRADLE++ shutdown.
++    static CustomExpressionProfiler profiler;
++    return profiler;
++}
++} // anonymous namespace
++#endif
++
+ std::string GetCustomCoefficientExpression(
+     const std::string& filename,
+     const std::string& transition,
+@@ -32,6 +101,9 @@
+     const std::string& expressionString,
+     const CustomCoefficientContext& ctx)
+ {
++#if CRADLE_PROFILE_CUSTOM_COEFF
++    const auto t0 = ProfileClock::now();
++#endif
+     double Ee = ctx.Ee;
+     double rho = ctx.rho;
+     double rM = ctx.rM;
+@@ -67,6 +139,9 @@
+     // --------------------------------------------------------
+     // Create the ExprTk symbol table
+     // --------------------------------------------------------
++#if CRADLE_PROFILE_CUSTOM_COEFF
++    const auto t1 = ProfileClock::now();
++#endif
+     exprtk::symbol_table<double> symbolTable;
+ 
+     // Energy and nuclear parameters
+@@ -122,6 +197,9 @@
+     symbolTable.add_variable("CTP_im", CTP_im);
+     symbolTable.add_variable("CA_im", CA_im);
+     symbolTable.add_variable("CAP_im", CAP_im);
++#if CRADLE_PROFILE_CUSTOM_COEFF
++    const auto t2 = ProfileClock::now();
++#endif
+ 
+     // --------------------------------------------------------
+     // Compile the mathematical expression
+@@ -130,6 +208,9 @@
+     expression.register_symbol_table(symbolTable);
+     exprtk::parser<double> parser;
+ 
++#if CRADLE_PROFILE_CUSTOM_COEFF
++    const auto t3 = ProfileClock::now();
++#endif
+     if (!parser.compile(expressionString, expression)) {
+ 
+         throw std::runtime_error(
+@@ -138,7 +219,21 @@
+         );
+     }
+ 
+-    return expression.value();
++#if CRADLE_PROFILE_CUSTOM_COEFF
++    const auto t4 = ProfileClock::now();
++#endif
++    const double result = expression.value();
++#if CRADLE_PROFILE_CUSTOM_COEFF
++    const auto t5 = ProfileClock::now();
++    auto& profiler = GetProfiler();
++    profiler.prepareNs.fetch_add(ElapsedNs(t0, t1), std::memory_order_relaxed);
++    profiler.symbolsNs.fetch_add(ElapsedNs(t1, t2), std::memory_order_relaxed);
++    profiler.setupNs.fetch_add(ElapsedNs(t2, t3), std::memory_order_relaxed);
++    profiler.compileNs.fetch_add(ElapsedNs(t3, t4), std::memory_order_relaxed);
++    profiler.evaluateNs.fetch_add(ElapsedNs(t4, t5), std::memory_order_relaxed);
++    profiler.calls.fetch_add(1, std::memory_order_relaxed);
++#endif
++    return result;
+ }
+ 
+ 

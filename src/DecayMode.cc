@@ -109,38 +109,10 @@ void DecayMode::ThreeBodyDecay(ublas::vector<double>& velocity, Particle* finalS
   momentum3(2) = p3(1);
   momentum3(3) = p3(2);
 
-  //std::cout << "\t" << inner_prod(p1, p2)/p2Norm/c << std::endl;
-
-  // Diagnostic only: use a single thread
-  static int diagnosticCounter = 0;
-
-  //if (diagnosticCounter < 20) {
-    //std::cout << std::setprecision(12)
-    //<< "[KINEMATICS] "
-    //<< "p2Norm = " << p2Norm
-    //<< ", cos_generated = " << e
-    //<< ", cos_COM = "
-    //<< inner_prod(p1, p2)
-    // / (utilities::GetNorm(p1) * utilities::GetNorm(p2))
-    //<< ", boost_velocity = "
-    //<< utilities::GetNorm(velocity)
-    //<< std::endl;
-
-    //++diagnosticCounter;
-  //}
-
   // Perform Lorentz boost back to lab frame
   finalState1->SetMomentum(utilities::LorentzBoost(velocity, momentum1));
   finalState2->SetMomentum(utilities::LorentzBoost(velocity, momentum2));
   finalState3->SetMomentum(utilities::LorentzBoost(velocity, momentum3));
-
-  // Independent massless-neutrino kinematics check
-  //const double p2NormCheck =
-  //(d*d - b - c*c) / (2.0*(d + c*e));
-
-  //const double relativeDifference =
-  //std::abs(p2Norm - p2NormCheck)
-  // / std::max(std::abs(p2NormCheck), 1e-12);
 
 }
 
@@ -253,15 +225,6 @@ std::vector<Particle*> BetaMinus::Decay(Particle* initState, double Q, double da
 
   double fierz = utilities::CalculateFierz(CS.real(), CSP.real(), CT.real(), CTP.real(), CV.real(), CVP.real(), CA.real(), CAP.real(), mf, mgt, a_conf, b_conf);
 
-  std::cout << std::setprecision(12)
-  << "[FIERZ INITIAL] "
-  << "fierz_standard = " << fierz
-  << ", a_conf = " << a_conf
-  << ", b_conf = " << b_conf
-  << ", CT = " << CT
-  << ", CTP = " << CTP
-  << std::endl;
-
   //std::cout << "fierz " << fierz << " a " << a << std::endl;
   
   double Jpi_init = utilities::GetJpi(initState->GetNeutrons() + initState->GetCharge(), initState->GetCharge(), initState->GetExcitationEnergy());
@@ -324,19 +287,9 @@ std::vector<Particle*> BetaMinus::Decay(Particle* initState, double Q, double da
       // Standard Fierz coefficient
       double b = gamma * fierz;
 
-      if (!bCustomExpression.empty()) {
-        b = customcoefficients::EvaluateCustomCoefficient(bCustomExpression,ctx);
-      }
-
-      if (i == 0) {
-        std::cout << std::setprecision(12)
-        << "[FIERZ SPECTRUM] "
-        << "Ee = " << E
-        << ", b_spectrum = " << b
-        << ", correction = "
-        << 1.0 + b * utilities::EMASSC2 / E
-        << std::endl;
-      }
+      //if (!bCustomExpression.empty()) {
+        //b = customcoefficients::EvaluateCustomCoefficient(bCustomExpression,ctx);
+      //}
 
       double SH = ((*dist)[i])[1];
       ((*dist)[i])[1] = SH*(1+b*utilities::EMASSC2/E);
@@ -395,45 +348,26 @@ std::vector<Particle*> BetaMinus::Decay(Particle* initState, double Q, double da
   // Evaluate coefficients using the centralized implementation
   const auto coeff = customcoefficients::EvaluateCorrelationCoefficients(elEnergy, ctx, parameters, expressions);
 
-  static int fierzDiagnosticCounter = 0;
-
-  if (fierzDiagnosticCounter < 5) {
-
-    std::cout << std::setprecision(12)
-    << "[FIERZ FINAL] "
-    << "Ee = " << elEnergy
-    << ", b_evaluated = " << coeff.b
-    << ", angular_normalization = "
-    << 1.0 + coeff.b
-    * utilities::EMASSC2 / elEnergy
-    << std::endl;
-
-    ++fierzDiagnosticCounter;
-  }
-
   double a = coeff.a;
-  fierz = coeff.b;
 
-  // ============================================================
-  // Diagnostic: verify the evaluated angular coefficient
-  // ============================================================
-  //static int diagnosticCounter = 0;
+  // Benchmark A: bypass the custom coefficient evaluator.
+  //double a = -1.0 / 3.0;
 
-  //if (diagnosticCounter < 20) {
+  //fierz = coeff.b;
 
-    //const double beta = elMomentum / elEnergy;
+  //std::cout << "COEFF a: " << coeff.a << std::endl;
 
-    //std::cout << std::setprecision(12)
-    //<< "[DIAGNOSTIC] "
-    //<< "Ee = " << elEnergy
-    //<< " keV, "
-    //<< "beta = " << beta
-    //<< ", a = " << a
-    //<< ", a*beta = " << a * beta
-    //<< std::endl;
+  // Behrens-Bühring benchmark: direct energy-dependent coefficient.
+  //const double w = elEnergy / utilities::EMASSC2;
 
-    //++diagnosticCounter;
-  //}
+  //double a = -0.326287 * (
+    //1.0
+    //+ 0.005526 * w
+    //+ 0.001363 / w
+  //);
+
+  //std::cout << "COEFF a formula: " << a << std::endl;
+  //std::cout << "delta a: " << coeff.a - a << std::endl;
 
   p.push_back(1.);
   p.push_back(a*elMomentum/elEnergy);

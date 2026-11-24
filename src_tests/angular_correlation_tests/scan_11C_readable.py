@@ -102,7 +102,7 @@ BETA_TYPE = 'beta+'        # Positron emission; sign convention is essential
 
 DEFAULT_ENDPOINT_KEV = 960.5  # Approximate positron kinetic endpoint [keV]
 DEFAULT_GV = 1.0
-DEFAULT_GA = 1.27
+DEFAULT_GA = 1.27 # change to 1.0 to account for quenching?
 DEFAULT_POINTS = 350
 
 
@@ -152,7 +152,7 @@ def read_form_factors(args):
     if args.ff_json is not None:
         with open(args.ff_json, 'r') as file:
             values = json.load(file)
-        names = ['A0', 'C0', 'F110', 'F111', 'V1000']
+        names = ['F000', 'F101', 'F110', 'F111', 'F000_1', 'F211']
         for name in names:
             if name not in values:
                 raise ValueError('The JSON file is missing: ' + name)
@@ -207,14 +207,15 @@ def calculate_form_factors_from_obtd(args):
         return float(np.real(result))
 
     # Every item below is ONE form-factor calculation. Add new ones here.
-    A0 = form_factor((0, 0, 0, 0, 1, 0, 0, 0))
-    C0 = -form_factor((0, 1, 0, 1, 1, 0, 0, 0))  # BB sign convention
+    F000 = form_factor((0, 0, 0, 0, 1, 0, 0, 0))
+    F101 = form_factor((0, 1, 0, 1, 1, 0, 0, 0))  # BB sign convention
     F110 = form_factor((0, 1, 1, 0, 1, 0, 0, 0))
     F111 = form_factor((0, 1, 1, 1, 1, 0, 0, 0))
-    V1000 = form_factor((1, 0, 0, 0, 1, 0, 0, 0))
+    F000_1 = form_factor((1, 0, 0, 0, 1, 0, 0, 0))
+    F211 = form_factor((0, 2, 1, 1, 1, 0, 0, 0))
 
-    return {'A0': A0, 'C0': C0, 'F110': F110,
-            'F111': F111, 'V1000': V1000}
+    return {'F000': F000, 'F101': F101, 'F110': F110,
+            'F111': F111, 'F000_1': F000_1, 'F211': F211}
 
 
 # ============================================================================
@@ -228,17 +229,19 @@ def nuclear_corrections(ff, W0, R):
     """
     U = ff['F110']
     V = ff['F111']
-    V1000 = ff['V1000']
+    F000_1 = ff['F000_1']
+    F211 = ff['F211']
 
     delta_A0 = 0.0  # Intentional simplification, not a selection rule
     delta_C0 = W0 * R / 3.0 * (-U/math.sqrt(3.0) + math.sqrt(2.0/3.0)*V)
-    A1 = 2.0 * W0 * R / 9.0 * V1000
+    A1 = 2.0 * W0 * R / 9.0 * F000_1
     C1 = -(2.0/3.0)**1.5 * V
     E0 = math.sqrt(2.0/3.0)*U + V/math.sqrt(3.0)
     F0 = math.sqrt(2.0/3.0)*U - V/math.sqrt(3.0)
+    H0 = -F211 # First order correction
 
     return {'delta_A0': delta_A0, 'delta_C0': delta_C0,
-            'A1': A1, 'C1': C1, 'E0': E0, 'F0': F0}
+            'A1': A1, 'C1': C1, 'E0': E0, 'F0': F0, 'H0': H0}
 
 
 # ============================================================================
@@ -246,7 +249,7 @@ def nuclear_corrections(ff, W0, R):
 # ============================================================================
 def calculate_a_correlation(W, beta, ff, corrections, W0, R):
     """Add one selected term at a time, matching the earlier diagnostic script."""
-    A0, C0 = ff['A0'], ff['C0']
+    A0, C0 = ff['F000'], -ff['F101']
     A = A0 + corrections['delta_A0']
     C = C0 + corrections['delta_C0']
     A1, C1 = corrections['A1'], corrections['C1']
@@ -283,10 +286,10 @@ def calculate_a_correlation(W, beta, ff, corrections, W0, R):
 # ============================================================================
 def calculate_A_correlation(W, beta, ff, corrections, R):
     """BB (14.147-14.149), simplified for mirror J=3/2 -> J=3/2 beta+."""
-    A0, C0 = ff['A0'], ff['C0']
+    A0, C0 = ff['F000'], -ff['F101']
     A = A0 + corrections['delta_A0']
     C = C0 + corrections['delta_C0']
-    A1, C1, F0 = corrections['A1'], corrections['C1'], corrections['F0']
+    A1, C1, F0, H0 = corrections['A1'], corrections['C1'], corrections['F0'], corrections['H0']
 
     J = INITIAL_SPIN
     gamma_ratio = math.sqrt(2.0*J*(J+1.0))
@@ -303,15 +306,17 @@ def calculate_A_correlation(W, beta, ff, corrections, R):
                      / ((J+1.0)*norm**2))
     energy_F0 = (W*math.sqrt(2.0)/3.0*R
                  *(C+math.sqrt(2.0)*gamma_ratio*A)*F0 / ((J+1.0)*norm))
+    energy_H0 =
 
     A_LO = np.full_like(W, A_LO_number)
     A_amplitudes = np.full_like(W, A_amplitudes_number)
     A_recoil = A_amplitudes + energy_recoil
-    A_final = A_recoil + energy_F0
+    A_F0 = A_recoil + energy_F0
+    A_final = A_recoil + A_F0 + energy_H0
 
     # Some BFF routines output abeta1 = beta_e * A_beta.
     return {'A_LO': A_LO, 'A_amplitudes': A_amplitudes,
-            'A_recoil': A_recoil, 'A_final': A_final,
+            'A_recoil': A_recoil, 'A_F0': A_F0, 'A_final': A_final,
             'delta_A': A_final-A_LO, 'abeta1': beta*A_final}
 
 
