@@ -191,8 +191,6 @@ std::vector<Particle*> BetaMinus::Decay(Particle* initState, double Q, double da
   double mgt = 0.;
   double rho = std::nan("");
   const std::string& customFile = dm.configOptions.betaDecay.CustomCoefficientsFile;
-  std::string aCustomExpression = "";
-  std::string bCustomExpression = "";
   
   if (dm.configOptions.betaDecay.Default == "Fermi") {
     mf = 1.;
@@ -266,6 +264,24 @@ std::vector<Particle*> BetaMinus::Decay(Particle* initState, double Q, double da
   ctx.CTP = CTP;
   ctx.CA = CA;
   ctx.CAP = CAP;
+
+  // Load custom expressions
+  customcoefficients::CustomCoefficientExpressions expressions;
+
+  if (!customFile.empty()) {
+    std::ostringstream parentName;
+    parentName << initState->GetCharge() + initState->GetNeutrons() << utilities::atoms[initState->GetCharge() - 1];
+    expressions.a = customcoefficients::GetCustomCoefficientExpression(customFile, parentName.str(), "a");
+    expressions.b = customcoefficients::GetCustomCoefficientExpression(customFile, parentName.str(), "b");
+  }
+
+  customcoefficients::BetaTransitionParameters parameters;
+  parameters.a_conf = a_conf;
+  parameters.b_conf = b_conf;
+  parameters.polMag = 0.0;
+  parameters.alignment = 0.0;
+  parameters.calculationMode = customcoefficients::CoefficientCalculationMode::LegacyReal;
+
   
   std::vector<std::vector<double> >* dist;
   try {
@@ -284,15 +300,15 @@ std::vector<Particle*> BetaMinus::Decay(Particle* initState, double Q, double da
       ctx.gammaRatio = gamma * utilities::EMASSC2 / E;
       ctx.coulombCorr = utilities::FINESTRUCTURE*Z/std::sqrt(E*E/utilities::EMASSC2/utilities::EMASSC2-1.);
 
-      // Standard Fierz coefficient
-      double b = gamma * fierz;
-
-      //if (!bCustomExpression.empty()) {
-        //b = customcoefficients::EvaluateCustomCoefficient(bCustomExpression,ctx);
-      //}
+      // Override with the custom Fierz coefficient when provided.
+      if (!expressions.b.empty()) {
+        fierz = customcoefficients::EvaluateCustomCoefficient(
+          expressions.b, ctx
+        );
+      }
 
       double SH = ((*dist)[i])[1];
-      ((*dist)[i])[1] = SH*(1+b*utilities::EMASSC2/E);
+      ((*dist)[i])[1] = SH*(1 + gamma*fierz*utilities::EMASSC2/E);
     }
     DecayManager::GetInstance().RegisterDistribution(oss.str(), dist);
   }
@@ -309,28 +325,6 @@ std::vector<Particle*> BetaMinus::Decay(Particle* initState, double Q, double da
   ctx.Ee = elEnergy;
   ctx.gammaRatio = gamma * utilities::EMASSC2 / elEnergy;
   ctx.coulombCorr = utilities::FINESTRUCTURE*recoil->GetCharge()/std::sqrt(elEnergy*elEnergy/utilities::EMASSC2/     utilities::EMASSC2-1.);
-
-  // Parameters for centralized coefficient evaluation
-  customcoefficients::BetaTransitionParameters parameters;
-  parameters.a_conf = a_conf;
-  parameters.b_conf = b_conf;
-  // Unpolarized decay
-  parameters.polMag = 0.0;
-  parameters.alignment = 0.0;
-
-  // Preserve the original real-valued coefficient formulas
-  // used by the unpolarized beta-minus decay mode.
-  parameters.calculationMode = customcoefficients::CoefficientCalculationMode::LegacyReal;
-
-  // Load custom expressions
-  customcoefficients::CustomCoefficientExpressions expressions;
-
-  if (!customFile.empty()) {
-    std::ostringstream parentName;
-    parentName << initState->GetCharge() + initState->GetNeutrons() << utilities::atoms[initState->GetCharge() - 1];
-    expressions.a = customcoefficients::GetCustomCoefficientExpression(customFile, parentName.str(), "a");
-    expressions.b = customcoefficients::GetCustomCoefficientExpression(customFile, parentName.str(), "b");
-  }
 
   // ============================================================
   // Grid Scan
@@ -349,25 +343,14 @@ std::vector<Particle*> BetaMinus::Decay(Particle* initState, double Q, double da
   const auto coeff = customcoefficients::EvaluateCorrelationCoefficients(elEnergy, ctx, parameters, expressions);
 
   double a = coeff.a;
+  fierz = coeff.b;
 
-  // Benchmark A: bypass the custom coefficient evaluator.
-  //double a = -1.0 / 3.0;
+  //double a = -0.326287 * (1 + 0.005526 * (elEnergy / 510.9989461));
 
-  //fierz = coeff.b;
+  //double a = -0.326287 * (1 + 0.005526 * (elEnergy / 510.9989461) + 0.001363 / (elEnergy / 510.9989461));
 
-  //std::cout << "COEFF a: " << coeff.a << std::endl;
-
-  // Behrens-Bühring benchmark: direct energy-dependent coefficient.
-  //const double w = elEnergy / utilities::EMASSC2;
-
-  //double a = -0.326287 * (
-    //1.0
-    //+ 0.005526 * w
-    //+ 0.001363 / w
-  //);
-
-  //std::cout << "COEFF a formula: " << a << std::endl;
-  //std::cout << "delta a: " << coeff.a - a << std::endl;
+  // Synthetic energy-dependent angular correlation coefficient.
+  //double a = -0.8 + 1.6 * (elEnergy - 510.9989461) / 3505.0;
 
   p.push_back(1.);
   p.push_back(a*elMomentum/elEnergy);
@@ -507,17 +490,14 @@ std::vector<Particle*> BetaPlus::Decay(Particle* initState, double Q, double dau
   ctx.CA = CA;
   ctx.CAP = CAP;
 
+  customcoefficients::CustomCoefficientExpressions expressions;
 
   if (!customFile.empty()) {
     std::ostringstream parentName;
     parentName << initState->GetCharge() + initState->GetNeutrons() << utilities::atoms[initState->GetCharge() -1];
-    aCustomExpression = customcoefficients::GetCustomCoefficientExpression(customFile, parentName.str(), "a");
-    bCustomExpression = customcoefficients::GetCustomCoefficientExpression(customFile, parentName.str(), "b");
+    expressions.a = customcoefficients::GetCustomCoefficientExpression(customFile, parentName.str(), "a");
+    expressions.b = customcoefficients::GetCustomCoefficientExpression(customFile, parentName.str(), "b");
   }
-
-  customcoefficients::CustomCoefficientExpressions expressions;
-  expressions.a = aCustomExpression;
-  expressions.b = bCustomExpression;
 
   customcoefficients::BetaTransitionParameters parameters;
   parameters.a_conf = a_conf;
@@ -542,15 +522,15 @@ std::vector<Particle*> BetaPlus::Decay(Particle* initState, double Q, double dau
         ctx.gammaRatio = gamma * utilities::EMASSC2 / E;
         ctx.coulombCorr = utilities::FINESTRUCTURE*Z/std::sqrt(E*E/utilities::EMASSC2/utilities::EMASSC2-1.);
 
-        // Standard Fierz coefficient
-        double b = gamma * fierz;
-
-        if (!bCustomExpression.empty()) {
-          b = customcoefficients::EvaluateCustomCoefficient(bCustomExpression,ctx);
+        // Override with the custom Fierz coefficient when provided.
+        if (!expressions.b.empty()) {
+          fierz = customcoefficients::EvaluateCustomCoefficient(
+            expressions.b, ctx
+          );
         }
 
         double SH = ((*dist)[i])[1];
-        ((*dist)[i])[1] = SH*(1 + b*utilities::EMASSC2/E);
+        ((*dist)[i])[1] = SH*(1 + gamma*fierz*utilities::EMASSC2/E);
       }
       DecayManager::GetInstance().RegisterDistribution(oss.str(), dist);
     }

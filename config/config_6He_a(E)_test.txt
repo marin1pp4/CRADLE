@@ -18,7 +18,7 @@ Lifetime=1e9
 Energy=1.0
 
 [BetaDecay]
-Default=Auto
+Default=Gamow-Teller
 FermiFunction=Advanced
 CustomCoefficientsFile=../config/custom_coefficients_test.json
 RadiativeCorrection=false

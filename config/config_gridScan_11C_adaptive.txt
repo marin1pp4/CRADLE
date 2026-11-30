@@ -28,6 +28,7 @@ PolarisationY=0.
 PolarisationZ=1.0
 PolarisationMag=1.0
 Alignment=1.0
+
 #Grid Scan
 GridScan=true
 GridScanAutoConvergence=true

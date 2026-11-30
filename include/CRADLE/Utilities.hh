@@ -1097,26 +1097,6 @@ inline double GetBetaCorrections(int Z, int A, double Q, double E, int betaType,
     perp = NormaliseVector(perp); ///Ajouté par SL 10/05/2023
     vector<double> dir = RotateAroundVector(dir2, perp, theta);
 
-    // Diagnostic: compare sampled and reconstructed opening angles
-    //static int angularDiagnosticCounter = 0;
-
-    //if (angularDiagnosticCounter < 20) {
-
-      //const double reconstructedCos =
-      //inner_prod(dir, dir2)
-      /// (GetNorm(dir) * GetNorm(dir2));
-
-      //std::cout << std::setprecision(12)
-      //<< "[ANGULAR] "
-      //<< "cos_sampled = " << costheta
-      //<< ", cos_reconstructed = " << reconstructedCos
-      //<< ", difference = "
-      //<< reconstructedCos - costheta
-      //<< std::endl;
-
-      //++angularDiagnosticCounter;
-    //}
-
 
     return dir;
   }
