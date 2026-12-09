@@ -1723,6 +1723,23 @@ std::vector<Particle*> BetaPlusPolarised::Decay(Particle* initState, double Q, d
       rho = std::stod(Type.substr(5));
       mgt = utilities::CalculateMatrixElementRatio(rho);
       mf = 1.;
+
+      //std::cout << std::setprecision(17)
+      //<< "[DEBUG rho] "
+      //<< "Type = " << Type
+      //<< ", rho = " << rho
+      //<< ", M_GT = " << mgt
+      //<< ", M_F = " << mf
+      //<< std::endl;
+
+      // =====================================================
+      // DEBUG: Experimental Fermi--Gamow--Teller mixing ratio
+      // =====================================================
+      //std::cout << "Transition type: " << Type << "\n";
+      //std::cout << "Experimental rho: " << rho << "\n";
+      //std::cout << "Fermi matrix-element parameter (mf): " << mf << "\n";
+      //std::cout << "Gamow-Teller matrix-element parameter (mgt): " << mgt << "\n";
+      //std::cout << "====================================\n";
     }
   }
 

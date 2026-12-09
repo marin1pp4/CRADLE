@@ -7,8 +7,8 @@ CV=(1.0,0.0)
 CVP=(1.0,0.0)
 CT=(0.0,0.0)
 CTP=(0.0,0.0)
-CA=(1.2754,0.0)
-CAP=(1.2754,0.0)
+CA=(1.0,0.0)
+CAP=(1.0,0.0)
 #a=0.
 #b=0.
 
@@ -27,12 +27,12 @@ RadiativeCorrection=false
 PolarisationX=0.
 PolarisationY=0.
 PolarisationZ=1.0
-PolarisationMag=1.0
-Alignment=1.0
+PolarisationMag=0.5
+Alignment=0.0
 
 #Grid Scan
-GridScan=true
-GridScanAutoConvergence=true
+GridScan=false
+GridScanAutoConvergence=false
 GridScanTolerance=1e-4
 GridScanMaxIterations=5
 GridScanConsecutivePasses=2

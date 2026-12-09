@@ -15,6 +15,9 @@
 
 namespace CRADLE {
 namespace polarisation {
+    namespace {
+        constexpr double kPositivityTolerance = 1.0e-12;
+    } // namespace
 
 GridScanResult GridScanMinimum(
     double E_min,
@@ -90,8 +93,8 @@ GridScanResult GridScanMinimum(
         }
     }
 
-    // Check whether a negative region was detected.
-    result.negativeFound = (result.minimumValue < 0.0);
+    // Reject only negative values beyond numerical round-off.
+    result.negativeFound = (result.minimumValue < -kPositivityTolerance);
 
     return result;
 }
@@ -434,13 +437,24 @@ void ValidateTransitionOnce(
     // ============================================================
     // 5. Print validation results
     // ============================================================
+    // Check whether the minimum is finite.
     const bool finiteMinimum =
     std::isfinite(result.minimumValue);
 
+    // Keep full precision for numerical diagnostics.
+    std::cout << std::scientific << std::setprecision(17)
+    << "W_MIN = " << result.minimumValue << '\n';
+
+    // Allow small negative values caused by floating-point round-off.
     const bool positivityPassed =
     finiteMinimum &&
     !result.negativeFound &&
-    result.minimumValue >= 0.0;
+    result.minimumValue >= -kPositivityTolerance;
+
+    const bool roundoffDetected =
+    finiteMinimum &&
+    result.minimumValue < 0.0 &&
+    result.minimumValue >= -kPositivityTolerance;
 
     const bool convergencePassed =
     !autoConvergence || adaptiveResult.converged;
@@ -478,6 +492,16 @@ void ValidateTransitionOnce(
     << "========================================================\n";
 
     std::cout << report.str();
+
+    if (roundoffDetected) {
+        std::cout
+        << "WARNING: Small negative angular minimum accepted "
+        << "within numerical tolerance.\n"
+        << "W_min = " << std::scientific
+        << std::setprecision(17)
+        << result.minimumValue << '\n'
+        << "Tolerance = " << kPositivityTolerance << '\n';
+    }
 
     if (!positivityPassed) {
         throw std::runtime_error(
